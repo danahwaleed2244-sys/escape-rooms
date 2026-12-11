@@ -55,7 +55,7 @@ input[type=text],select{width:100%;font:inherit;background:var(--ink);color:var(
 /* رأس الغرفة */
 .roomhead{display:flex;flex-direction:column;gap:6px}
 .tag{display:inline-block;align-self:flex-start;background:var(--panel-2);border:1px solid var(--line);color:var(--brass);border-radius:999px;padding:2px 12px;font-size:.85rem;font-weight:700}
-.slots{display:flex;gap:8px;justify-content:center}
+.slots{display:flex;gap:8px;justify-content:center;direction:ltr}
 .slot{width:48px;height:56px;border-radius:8px;border:2px dashed var(--line);display:grid;place-items:center;font-size:1.6rem;font-weight:800;color:var(--brass);background:var(--ink)}
 .slot.got{border-style:solid;border-color:var(--brass)}
 
@@ -78,7 +78,7 @@ input[type=text],select{width:100%;font:inherit;background:var(--ink);color:var(
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 
 /* الرمز */
-.codebox{display:flex;gap:8px;justify-content:center}
+.codebox{display:flex;gap:8px;justify-content:center;direction:ltr}
 .codebox input{width:52px;height:60px;text-align:center;font-size:1.6rem;font-weight:800;background:var(--ink);color:var(--brass);border:2px solid var(--line);border-radius:8px;font-family:var(--body)}
 .err{color:var(--bad);font-weight:700;text-align:center}
 
@@ -98,6 +98,7 @@ input[type=text],select{width:100%;font:inherit;background:var(--ink);color:var(
 .m bdi{unicode-bidi:isolate}
 .fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.15;font-size:.85em;margin:0 2px}
 .fr>span:first-child{border-bottom:1.5px solid currentColor;padding:0 3px}
+.fr>span+span{padding-top:4px}
 .fr>span{padding:0 3px}
 sup{font-size:.7em;line-height:0}
 .steps{display:block}
@@ -467,7 +468,7 @@ function renderCode(){
   </form>`;
   const ins = [...r.code].map((_,i)=>document.getElementById('c'+i));
   ins.forEach((inp,i)=>{
-    inp.oninput = () => { inp.value = AR(EN(inp.value).replace(/\D/g,'').slice(-1)); if(inp.value && ins[i+1]) ins[i+1].focus(); };
+    inp.oninput = () => { inp.value = AR(EN(inp.value).replace(/\D/g,'').slice(-1)); if(inp.value && ins[i+1]) setTimeout(()=>{ins[i+1].focus(); ins[i+1].select();},0); };
     inp.onkeydown = e => { if(e.key==='Backspace' && !inp.value && ins[i-1]) ins[i-1].focus(); };
   });
   ins[0].focus();
