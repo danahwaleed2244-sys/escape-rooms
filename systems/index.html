@@ -549,26 +549,22 @@ const POST = [
 const SKIP_DEFAULT = [];
 function sendJSON(payload){
   return new Promise(resolve => {
-    const id = 'r' + Date.now() + Math.floor(Math.random() * 1e6);
-    const frame = document.createElement('iframe');
-    frame.name = id; frame.hidden = true; document.body.appendChild(frame);
-    const form = document.createElement('form');
-    form.method = 'POST'; form.action = APPS_URL; form.target = id; form.hidden = true;
-    const add = (k, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v == null ? '' : String(v); form.appendChild(i); };
-    Object.keys(payload).forEach(k => add(k, payload[k]));
-    add('cb', id);
-    let timer;
+    const id = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const qs = Object.keys(payload).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(payload[k] == null ? '' : String(payload[k]))).join('&');
+    const s = document.createElement('script');
+    let timer = null, done = false;
     const finish = (res) => {
-      window.removeEventListener('message', onMsg);
+      if(done) return; done = true;
       clearTimeout(timer);
-      setTimeout(() => { frame.remove(); form.remove(); }, 0);
+      delete window[id];
+      s.remove();
       resolve(res);
     };
-    const onMsg = (ev) => { if (ev.data && ev.data.cb === id) finish(ev.data.data); };
-    window.addEventListener('message', onMsg);
+    window[id] = (data) => finish(data);
     timer = setTimeout(() => finish({ ok:false, msg:'timeout' }), 20000);
-    document.body.appendChild(form);
-    form.submit();
+    s.onerror = () => finish({ ok:false, msg:'network_error' });
+    s.src = APPS_URL + '?' + qs + '&callback=' + id;
+    document.body.appendChild(s);
   });
 }
 function logEvt(o){
