@@ -390,7 +390,7 @@ function renderStart(){
     const n = document.getElementById('nm').value.trim(), c = document.getElementById('cl').value.trim();
     const p = document.getElementById('pn').value.trim();
     const le = document.getElementById('le'); le.hidden = true;
-    if(/[%?=&\/:]|http/i.test(n)){ le.textContent = 'اكتبي اسمك الثلاثي فقط، بدون روابط أو رموز.'; le.hidden = false; return; }
+    if(/[%?=&\/:]|http/i.test(n)){ const nmEl = document.getElementById('nm'); nmEl.value = ''; nmEl.focus(); le.textContent = 'اكتبي اسمك الثلاثي فقط، بدون روابط أو رموز.'; le.hidden = false; return; }
     if(!n || !c || !p) return;
     sendJSON({action:'login', name:n, pin:p, cls:c}).then(res => {
       if(res && res.ok){
