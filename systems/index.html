@@ -378,7 +378,7 @@ function renderStart(){
   </header>
   ${mapHtml()}
   <form class="card form" id="f">
-    <div class="field"><label for="nm">اسمك الثلاثي</label><input type="text" id="nm" required autocomplete="name" value="${esc(S.name)}"></div>
+    <div class="field"><label for="nm">اسمك الثلاثي</label><input type="text" id="nm" required autocomplete="off" value="${esc(/[%?=&\/:]|http/i.test(S.name||'') ? '' : (S.name||''))}"></div>
     <div class="field"><label for="cl">الفصل</label><select id="cl" required><option value="" disabled ${S.cls?'':'selected'}>اختاري فصلك</option>${['ثالثة ١','ثالثة ٢'].map(c=>`<option ${S.cls===c?'selected':''}>${c}</option>`).join('')}</select></div>
     <div class="field"><label for="pn">الرقم السري</label><input type="password" id="pn" inputmode="numeric" required autocomplete="current-password"></div>
     <p class="err" id="le" hidden></p>
@@ -390,6 +390,7 @@ function renderStart(){
     const n = document.getElementById('nm').value.trim(), c = document.getElementById('cl').value.trim();
     const p = document.getElementById('pn').value.trim();
     const le = document.getElementById('le'); le.hidden = true;
+    if(/[%?=&\/:]|http/i.test(n)){ le.textContent = 'اكتبي اسمك الثلاثي فقط، بدون روابط أو رموز.'; le.hidden = false; return; }
     if(!n || !c || !p) return;
     sendJSON({action:'login', name:n, pin:p, cls:c}).then(res => {
       if(res && res.ok){
