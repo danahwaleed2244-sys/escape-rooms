@@ -397,7 +397,7 @@ function renderStart(){
         S.stage='pre'; S.idx=0; S.pend={}; S.ans=[]; S.skip=[];
         save(); render(); window.scrollTo(0,0);
       } else {
-        le.textContent = (res && res.msg==='wrong_pin') ? 'الرقم السري غير صحيح. إذا نسيتِه كلّمي معلمتك.' : 'تعذر التسجيل، حاولي مرة ثانية. ' + (res && res.raw ? 'رد الخادم: ' + res.raw : '');
+        le.textContent = (res && res.msg==='wrong_pin') ? 'الرقم السري غير صحيح. إذا نسيتِه كلّمي معلمتك.' : 'تعذر التسجيل، حاولي مرة ثانية. (السبب: ' + (res && res.msg ? res.msg : 'غير معروف') + (res && res.raw ? ' | ' + res.raw : '') + ')';
         le.hidden = false;
       }
     }).catch(err => { le.textContent = 'تعذر الاتصال بالخادم: ' + (err && err.message ? err.message : err); le.hidden = false; });
