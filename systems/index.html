@@ -397,10 +397,10 @@ function renderStart(){
         S.stage='pre'; S.idx=0; S.pend={}; S.ans=[]; S.skip=[];
         save(); render(); window.scrollTo(0,0);
       } else {
-        le.textContent = (res && res.msg==='wrong_pin') ? 'الرقم السري غير صحيح. إذا نسيتِه كلّمي معلمتك.' : 'تعذر التسجيل، حاولي مرة ثانية.';
+        le.textContent = (res && res.msg==='wrong_pin') ? 'الرقم السري غير صحيح. إذا نسيتِه كلّمي معلمتك.' : 'تعذر التسجيل، حاولي مرة ثانية. ' + (res && res.raw ? 'رد الخادم: ' + res.raw : '');
         le.hidden = false;
       }
-    }).catch(() => { le.textContent = 'تعذر الاتصال بالخادم. تأكدي من الإنترنت وحاولي مرة ثانية.'; le.hidden = false; });
+    }).catch(err => { le.textContent = 'تعذر الاتصال بالخادم: ' + (err && err.message ? err.message : err); le.hidden = false; });
   };
 }
 
@@ -547,7 +547,8 @@ const POST = [
 
 const SKIP_DEFAULT = [];
 function sendJSON(payload){
-  return fetch(APPS_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) }).then(r => r.json());
+  return fetch(APPS_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) })
+    .then(r => r.text().then(t => { try { return JSON.parse(t); } catch(e) { return { ok:false, msg:'bad_response', raw:t.slice(0,120) }; } }));
 }
 function logEvt(o){
   sendJSON(Object.assign({ action:'answer', name:S.name, cls:S.cls }, o)).catch(() => {});
