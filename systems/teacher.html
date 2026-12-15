@@ -37,6 +37,7 @@ button.primary{font-size:16px;padding:10px 16px;border-radius:8px;background:#3b
     <div class="msg" id="msg"></div>
   </div>
   <div id="app" class="hide">
+    <div style="margin-bottom:12px"><label>الفصل: <select id="chap" style="font-size:16px;padding:8px;border-radius:8px"></select></label></div>
     <div class="tabs" id="tabs"></div>
     <div id="view"></div>
     <div style="text-align:left"><button id="reload" class="primary">تحديث البيانات</button></div>
@@ -45,7 +46,9 @@ button.primary{font-size:16px;padding:10px 16px;border-radius:8px;background:#3b
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbycyBur4ce8eRjeOV4UEYVEqAHj3neHt8bH5BmqDD7H-HpVxOdnkxj72jFAr0mRZBgIGA/exec';
 const TABS = [['overview','نظرة عامة'],['students','الطالبات'],['impact','قياس الأثر'],['skills','المهارات'],['answers','الإجابات']];
-let CODE = '', MODEL = null, CUR = 'overview';
+let CODE = '', RAW = null, MODEL = null, CUR = 'overview', CHAP = '';
+const CHAPS = ['الفصل الأول','الفصل الثاني','الفصل الثالث','الفصل الرابع','الفصل الخامس'];
+const chapOf = a => { const m = String(a.room||'').split(' · '); return m.length > 1 && CHAPS.includes(m[0]) ? m[0] : 'الفصل الخامس'; };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -107,8 +110,8 @@ function jsonp(params){
   });
 }
 
-function build(raw){
-  const ans = raw.answers;
+function build(raw, chap){
+  const ans = raw.answers.filter(a => chapOf(a) === chap);
   const students = raw.students.map(s => {
     const mine = ans.filter(a => a.name === s.name);
     const pre = pct(mine.filter(a => isPre(a.phase)));
@@ -165,7 +168,7 @@ function view(){
   if (CUR === 'answers') {
     const last = m.ans.slice(-60).reverse();
     h = `<div class="card"><table><tr><th>الوقت</th><th>الاسم</th><th>المرحلة</th><th>الغرفة</th><th>السؤال</th><th>صحيحة</th></tr>` +
-      last.map(a => `<tr><td>${esc(a.time.slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(a.phase)}</td><td>${esc(a.room)}</td><td>${esc(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
+      last.map(a => `<tr><td>${esc(a.time.slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(a.phase)}</td><td>${esc(String(a.room).split(' · ').pop())}</td><td>${esc(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
       `</table></div>`;
   }
   $('view').innerHTML = h;
@@ -177,7 +180,11 @@ async function load(){
   try {
     const r = await jsonp({action:'all', code: CODE});
     if (!r.ok) { $('msg').textContent = r.msg === 'bad_code' ? 'الرمز غير صحيح' : 'تعذر تحميل البيانات'; return; }
-    MODEL = build(r);
+    RAW = r;
+    const have = CHAPS.filter(c => r.answers.some(a => chapOf(a) === c));
+    if (!CHAP) CHAP = have.length ? have[0] : 'الفصل الخامس';
+    $('chap').innerHTML = CHAPS.map(c => `<option ${c===CHAP?'selected':''}>${c}</option>`).join('');
+    MODEL = build(RAW, CHAP);
     $('login').classList.add('hide'); $('app').classList.remove('hide');
     $('msg').textContent = ''; view();
   } catch(e) { $('msg').textContent = 'تعذر الاتصال، جربي مرة ثانية'; }
@@ -186,6 +193,7 @@ async function load(){
 $('go').onclick = () => { CODE = $('code').value.trim(); if (CODE) load(); };
 $('code').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 $('reload').onclick = load;
+$('chap').onchange = () => { CHAP = $('chap').value; MODEL = build(RAW, CHAP); view(); };
 $('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { CUR = k; view(); } };
 </script>
 </body>

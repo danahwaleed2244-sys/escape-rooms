@@ -505,7 +505,7 @@ function renderCode(){
 const APPS_URL = 'https://script.google.com/macros/s/AKfycbycyBur4ce8eRjeOV4UEYVEqAHj3neHt8bH5BmqDD7H-HpVxOdnkxj72jFAr0mRZBgIGA/exec';
 const SKILL_NAMES = ['التقاطع (عدد الحلول والتمثيل)','التعويض','الحذف','القرار (مسائل لفظية)'];
 const style = document.createElement('style');
-style.textContent = '.chip{display:inline-block;margin:4px;padding:8px 14px;border:2px solid #cbd5e1;border-radius:999px;background:#fff;font:inherit;cursor:pointer}.chip.sel,.opt.sel{border-color:#0f766e;background:#ecfdf5;font-weight:700}.conf{margin-top:12px}';
+style.textContent = '.chip{display:inline-block;margin:4px;padding:8px 14px;border:2px solid var(--line);border-radius:999px;background:#fff;font:inherit;cursor:pointer}.chip.sel,.opt.sel{border-color:var(--brass);background:var(--panel-2);font-weight:700}.conf{margin-top:12px}';
 document.head.appendChild(style);
 
 // ق: القبلي — ٨ أسئلة، سؤالان لكل مهارة (مهارة = غرفة). ص: نفس المهارات بصياغة وأرقام مختلفة.
@@ -581,8 +581,9 @@ function logRoom(item, i, correct, isExit){
 }
 function normAns(s){
   s = EN(String(s)).replace(/[−–]/g,'-');
-  if(/لا يوجد/.test(s)) return 'none';
-  if(/لا نهائ/.test(s)) return 'inf';
+  s = s.replace(/(\d+(?:\.\d+)?)\s*-(?!\s*\d)/g,'-$1');
+  if(/لا يوجد|ليس لها حل|لا حل/.test(s)) return 'none';
+  if(/لا نهائ|جميع الأعداد|كل الأعداد|متطابقة/.test(s)) return 'inf';
   return (s.match(/-?\d+(\.\d+)?/g) || []).join(',');
 }
 function startAssess(stage){
@@ -633,7 +634,7 @@ function renderAssess(){
     }
     let correct, value;
     if(it.type === 'mcq'){
-      correct = p.choice === it.a; value = it.o[p.choice];
+      correct = Number(p.choice) === it.a; value = it.o[p.choice];
     } else if(p.choice === 'T'){
       correct = it.ok === true; value = 'صح';
     } else {
@@ -675,7 +676,7 @@ function renderResults(){
   </section>
   <div class="row" style="margin-top:14px"><button class="btn" id="go">ادخلي الغرف</button></div>`;
   document.getElementById('go').onclick = () => {
-    S.stage = 'q'; S.room = 0;
+    S.stage = 'q'; S.room = 0; S.start = Date.now(); S.mistakes = 0;
     while(S.room < ROOMS.length && S.skip.includes(S.room)) S.room++;
     S.q = 0; S.got = []; S.tried = [];
     save(); render(); window.scrollTo(0,0);
