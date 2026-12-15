@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة المعلمة - أنظمة المعادلات</title>
+<style>
+body{font-family:system-ui,Tahoma,sans-serif;background:#f4f6fb;margin:0;color:#1d2433}
+header{background:#3b3f8f;color:#fff;padding:16px;text-align:center;font-size:20px}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:#eef0fb;border-radius:10px;padding:12px;text-align:center}
+.kpi b{display:block;font-size:24px;color:#3b3f8f}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid #e5e8f0;padding:8px;text-align:right}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:0;border-radius:20px;padding:8px 14px;background:#dfe3f5;cursor:pointer;font-size:15px}
+.tabs button.on{background:#3b3f8f;color:#fff}
+.bar{height:14px;background:#e5e8f0;border-radius:7px;overflow:hidden}
+.bar>span{display:block;height:100%;background:#4a7bd8}
+.row{display:grid;grid-template-columns:150px 1fr 60px;gap:8px;align-items:center;margin:8px 0}
+.msg{color:#b00020;min-height:20px;margin-top:8px}
+input{font-size:16px;padding:10px;border-radius:8px;border:1px solid #bbb;width:200px}
+button.primary{font-size:16px;padding:10px 16px;border-radius:8px;background:#3b3f8f;color:#fff;border:0;cursor:pointer}
+.hide{display:none}
+.note{font-size:14px;color:#4a5068;line-height:1.8}
+</style>
+</head>
+<body>
+<header>لوحة المعلمة — أنظمة المعادلات</header>
+<main>
+  <div class="card" id="login">
+    <p>أدخلي الرمز السري للمعلمة لعرض النتائج:</p>
+    <input id="code" type="password" inputmode="numeric" placeholder="الرمز السري">
+    <button class="primary" id="go">دخول</button>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div id="app" class="hide">
+    <div class="tabs" id="tabs"></div>
+    <div id="view"></div>
+    <div style="text-align:left"><button id="reload" class="primary">تحديث البيانات</button></div>
+  </div>
+</main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbycyBur4ce8eRjeOV4UEYVEqAHj3neHt8bH5BmqDD7H-HpVxOdnkxj72jFAr0mRZBgIGA/exec';
+const TABS = [['overview','نظرة عامة'],['students','الطالبات'],['impact','قياس الأثر'],['skills','المهارات'],['answers','الإجابات']];
+let CODE = '', MODEL = null, CUR = 'overview';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ar = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const num = (x, dp) => ar(x.toFixed(dp)).replace('.', '٫');
+const pc = x => x == null ? '—' : ar(Math.round(x)) + '٪';
+const isPre = p => String(p).includes('قبل');
+const isPost = p => String(p).includes('بعد');
+const isOk = v => String(v) === 'true';
+
+// ---- إحصاء: اختبار t للعينات المرتبطة ----
+function lgamma(x){
+  const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];
+  let y=x, t=x+5.5; t-=(x+0.5)*Math.log(t);
+  let s=1.000000000190015; for(const cj of c){ y++; s+=cj/y; }
+  return -t+Math.log(2.5066282746310005*s/x);
+}
+function betacf(a,b,x){
+  const FP=1e-300; let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;
+  if(Math.abs(d)<FP)d=FP; d=1/d; let h=d;
+  for(let m=1;m<=200;m++){
+    const m2=2*m; let aa=m*(b-m)*x/((qam+m2)*(a+m2));
+    d=1+aa*d; if(Math.abs(d)<FP)d=FP; c=1+aa/c; if(Math.abs(c)<FP)c=FP; d=1/d; h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
+    d=1+aa*d; if(Math.abs(d)<FP)d=FP; c=1+aa/c; if(Math.abs(c)<FP)c=FP; d=1/d;
+    const del=d*c; h*=del; if(Math.abs(del-1)<3e-12)break;
+  }
+  return h;
+}
+function ibeta(x,a,b){
+  if(x<=0)return 0; if(x>=1)return 1;
+  const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
+  return x<(a+1)/(a+b+2) ? bt*betacf(a,b,x)/a : 1-bt*betacf(b,a,1-x)/b;
+}
+function pTwo(t,df){ return ibeta(df/(df+t*t), df/2, 0.5); }
+
+function impact(students){
+  const pairs = students.filter(s => s.gain != null);
+  const n = pairs.length; if (n < 2) return null;
+  const diffs = pairs.map(s => s.gain);
+  const mean = diffs.reduce((a,b)=>a+b,0)/n;
+  const sd = Math.sqrt(diffs.reduce((a,b)=>a+(b-mean)**2,0)/(n-1));
+  const t = sd === 0 ? Infinity : mean/(sd/Math.sqrt(n));
+  const p = isFinite(t) ? pTwo(t, n-1) : 0;
+  return {n, mean, sd, t, p, d: sd ? mean/sd : 0};
+}
+
+// ---- الاتصال بالسكريبت (JSONP) ----
+function jsonp(params){
+  return new Promise((res, rej) => {
+    const cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random()*1e6);
+    const s = document.createElement('script');
+    const timer = setTimeout(() => { cleanup(); rej(new Error('timeout')); }, 15000);
+    function cleanup(){ clearTimeout(timer); delete window[cb]; s.remove(); }
+    window[cb] = d => { cleanup(); res(d); };
+    s.onerror = () => { cleanup(); rej(new Error('net')); };
+    s.src = API + '?' + new URLSearchParams({...params, callback: cb});
+    document.body.appendChild(s);
+  });
+}
+
+function build(raw){
+  const ans = raw.answers;
+  const students = raw.students.map(s => {
+    const mine = ans.filter(a => a.name === s.name);
+    const pre = pct(mine.filter(a => isPre(a.phase)));
+    const post = pct(mine.filter(a => isPost(a.phase)));
+    return {name:s.name, cls:s.cls, pre, post, gain: (pre!=null && post!=null) ? post-pre : null, n: mine.length};
+  });
+  const skills = {};
+  ans.forEach(a => {
+    if (!a.skill) return;
+    const k = a.skill; skills[k] = skills[k] || {pre:[], post:[]};
+    if (isPre(a.phase)) skills[k].pre.push(a); else if (isPost(a.phase)) skills[k].post.push(a);
+  });
+  return {students, ans, skills};
+}
+function pct(list){ return list.length ? list.filter(a => isOk(a.correct)).length / list.length * 100 : null; }
+function avg(arr){ const v = arr.filter(x => x != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
+
+// ---- العرض ----
+function view(){
+  const m = MODEL; let h = '';
+  if (CUR === 'overview') {
+    const pre = avg(m.students.map(s=>s.pre)), post = avg(m.students.map(s=>s.post));
+    h = `<div class="card"><div class="kpis">
+      <div class="kpi"><b>${ar(m.students.length)}</b>عدد الطالبات</div>
+      <div class="kpi"><b>${ar(m.ans.length)}</b>عدد الإجابات</div>
+      <div class="kpi"><b>${pc(pre)}</b>متوسط القبلي</div>
+      <div class="kpi"><b>${pc(post)}</b>متوسط البعدي</div>
+    </div></div>`;
+  }
+  if (CUR === 'students') {
+    h = `<div class="card"><table><tr><th>الاسم</th><th>الفصل</th><th>قبلي</th><th>بعدي</th><th>الفرق</th><th>عدد الإجابات</th></tr>` +
+      m.students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${pc(s.pre)}</td><td>${pc(s.post)}</td><td>${s.gain==null?'—':(s.gain>=0?'+':'')+ar(Math.round(s.gain))}</td><td>${ar(s.n)}</td></tr>`).join('') +
+      `</table></div>`;
+  }
+  if (CUR === 'impact') {
+    const r = impact(m.students);
+    h = r ? `<div class="card"><p>عدد الطالبات اللواتي لهن قبلي وبعدي: ${ar(r.n)}</p>
+      <p>متوسط الفرق (بعدي − قبلي): ${num(r.mean,1)}٪</p>
+      <p>قيمة t: ${num(r.t,2)} — الدلالة الإحصائية (p): ${num(r.p,3)}</p>
+      <p>حجم الأثر (Cohen d): ${num(r.d,2)}</p>
+      <p class="note">${r.p < 0.05 ? 'الفرق دال إحصائياً عند مستوى 0.05.' : 'الفرق غير دال إحصائياً عند مستوى 0.05، والعينة صغيرة في الغالب.'}</p></div>`
+      : `<div class="card">تحتاج على الأقل طالبتين لديهن قبلي وبعدي لحساب قياس الأثر.</div>`;
+  }
+  if (CUR === 'skills') {
+    const rows = Object.entries(m.skills).map(([k,v]) => ({k, pre: pct(v.pre), post: pct(v.post)}))
+      .sort((a,b) => (b.post??-1) - (a.post??-1));
+    h = `<div class="card">` + (rows.length ? rows.map(r => `
+      <div class="row"><div>${esc(r.k)}</div>
+        <div><div class="bar"><span style="width:${r.post??0}%"></span></div>
+        <small>قبلي ${pc(r.pre)}</small></div>
+        <div>${pc(r.post)}</div></div>`).join('')
+      : 'لا توجد إجابات مسجلة بعد.') + `</div>`;
+  }
+  if (CUR === 'answers') {
+    const last = m.ans.slice(-60).reverse();
+    h = `<div class="card"><table><tr><th>الوقت</th><th>الاسم</th><th>المرحلة</th><th>الغرفة</th><th>السؤال</th><th>صحيحة</th></tr>` +
+      last.map(a => `<tr><td>${esc(a.time.slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(a.phase)}</td><td>${esc(a.room)}</td><td>${esc(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
+      `</table></div>`;
+  }
+  $('view').innerHTML = h;
+  $('tabs').innerHTML = TABS.map(([k,t]) => `<button data-k="${k}" class="${k===CUR?'on':''}">${t}</button>`).join('');
+}
+
+async function load(){
+  $('msg').textContent = 'جاري التحميل...';
+  try {
+    const r = await jsonp({action:'all', code: CODE});
+    if (!r.ok) { $('msg').textContent = r.msg === 'bad_code' ? 'الرمز غير صحيح' : 'تعذر تحميل البيانات'; return; }
+    MODEL = build(r);
+    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    $('msg').textContent = ''; view();
+  } catch(e) { $('msg').textContent = 'تعذر الاتصال، جربي مرة ثانية'; }
+}
+
+$('go').onclick = () => { CODE = $('code').value.trim(); if (CODE) load(); };
+$('code').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+$('reload').onclick = load;
+$('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { CUR = k; view(); } };
+</script>
+</body>
+</html>
