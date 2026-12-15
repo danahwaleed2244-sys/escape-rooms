@@ -547,10 +547,26 @@ const POST = [
 
 const SKIP_DEFAULT = [];
 function sendJSON(payload){
-  const qs = new URLSearchParams();
-  Object.keys(payload).forEach(k => qs.append(k, payload[k] == null ? '' : String(payload[k])));
-  return fetch(APPS_URL + '?' + qs.toString())
-    .then(r => r.text().then(t => { try { return JSON.parse(t); } catch(e) { return { ok:false, msg:'bad_response', raw:t.slice(0,120) }; } }));
+  return new Promise(resolve => {
+    const cb = 'jsonp_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const qs = new URLSearchParams();
+    Object.keys(payload).forEach(k => qs.append(k, payload[k] == null ? '' : String(payload[k])));
+    qs.append('callback', cb);
+    const s = document.createElement('script');
+    let done = false;
+    const finish = (res) => {
+      if (done) return;
+      done = true;
+      delete window[cb];
+      s.remove();
+      resolve(res);
+    };
+    window[cb] = (data) => finish(data);
+    s.onerror = () => finish({ ok:false, msg:'load_failed' });
+    setTimeout(() => finish({ ok:false, msg:'timeout' }), 15000);
+    s.src = APPS_URL + '?' + qs.toString();
+    document.head.appendChild(s);
+  });
 }
 function logEvt(o){
   sendJSON(Object.assign({ action:'answer', name:S.name, cls:S.cls }, o)).catch(() => {});
