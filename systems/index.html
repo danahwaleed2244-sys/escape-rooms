@@ -549,24 +549,26 @@ const POST = [
 const SKIP_DEFAULT = [];
 function sendJSON(payload){
   return new Promise(resolve => {
-    const cb = 'jsonp_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
-    const qs = new URLSearchParams();
-    Object.keys(payload).forEach(k => qs.append(k, payload[k] == null ? '' : String(payload[k])));
-    qs.append('callback', cb);
-    const s = document.createElement('script');
-    let done = false;
+    const id = 'r' + Date.now() + Math.floor(Math.random() * 1e6);
+    const frame = document.createElement('iframe');
+    frame.name = id; frame.hidden = true; document.body.appendChild(frame);
+    const form = document.createElement('form');
+    form.method = 'POST'; form.action = APPS_URL; form.target = id; form.hidden = true;
+    const add = (k, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v == null ? '' : String(v); form.appendChild(i); };
+    Object.keys(payload).forEach(k => add(k, payload[k]));
+    add('cb', id);
+    let timer;
     const finish = (res) => {
-      if (done) return;
-      done = true;
-      delete window[cb];
-      s.remove();
+      window.removeEventListener('message', onMsg);
+      clearTimeout(timer);
+      setTimeout(() => { frame.remove(); form.remove(); }, 0);
       resolve(res);
     };
-    window[cb] = (data) => finish(data);
-    s.onerror = () => finish({ ok:false, msg:'load_failed' });
-    setTimeout(() => finish({ ok:false, msg:'timeout' }), 15000);
-    s.src = APPS_URL + '?' + qs.toString();
-    document.head.appendChild(s);
+    const onMsg = (ev) => { if (ev.data && ev.data.cb === id) finish(ev.data.data); };
+    window.addEventListener('message', onMsg);
+    timer = setTimeout(() => finish({ ok:false, msg:'timeout' }), 20000);
+    document.body.appendChild(form);
+    form.submit();
   });
 }
 function logEvt(o){
