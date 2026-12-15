@@ -606,7 +606,7 @@ function renderAssess(){
   app.innerHTML = `
   ${mapHtml()}
   <header class="roomhead">
-    <span class="tag">${title} · ${AR(S.idx+1)} من ${AR(items.length)}</span>
+    <span class="tag">${title} · ${AR(items.indexOf(it)+1)} من ${AR(items.length)}</span>
     <h2>${S.stage === 'pre' ? 'قبل الغرف' : 'بعد الغرف'}</h2>
     <p class="muted">${sub}</p>
   </header>
