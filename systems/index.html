@@ -378,7 +378,7 @@ function renderStart(){
   </header>
   ${mapHtml()}
   <form class="card form" id="f">
-    <div class="field"><label for="nm">اسمك الثلاثي</label><input type="text" id="nm" required autocomplete="off" value="${esc(/[%?=&\/:]|http/i.test(S.name||'') ? '' : (S.name||''))}"></div>
+    <div class="field"><label for="nm">اسمك الثلاثي</label><input type="text" id="nm" name="stu_fullname_v11" required autocomplete="nope" autocapitalize="words" spellcheck="false" value="${esc(/[%?=&\/:]|http/i.test(S.name||'') ? '' : (S.name||''))}"></div>
     <div class="field"><label for="cl">الفصل</label><select id="cl" required><option value="" disabled ${S.cls?'':'selected'}>اختاري فصلك</option>${['ثالثة ١','ثالثة ٢'].map(c=>`<option ${S.cls===c?'selected':''}>${c}</option>`).join('')}</select></div>
     <div class="field"><label for="pn">الرقم السري</label><input type="password" id="pn" inputmode="numeric" required autocomplete="current-password"></div>
     <p class="err" id="le" hidden></p>
