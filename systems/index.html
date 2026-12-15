@@ -547,7 +547,9 @@ const POST = [
 
 const SKIP_DEFAULT = [];
 function sendJSON(payload){
-  return fetch(APPS_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) })
+  const qs = new URLSearchParams();
+  Object.keys(payload).forEach(k => qs.append(k, payload[k] == null ? '' : String(payload[k])));
+  return fetch(APPS_URL + '?' + qs.toString())
     .then(r => r.text().then(t => { try { return JSON.parse(t); } catch(e) { return { ok:false, msg:'bad_response', raw:t.slice(0,120) }; } }));
 }
 function logEvt(o){
