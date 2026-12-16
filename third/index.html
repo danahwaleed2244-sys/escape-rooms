@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>غرف الهروب · ثالث متوسط</title>
+<script>document.write('<script src="schedule.js?t='+Math.floor(Date.now()/60000)+'"><\/script>');</script>
+<style>
+:root{--bg:#f4f1ea;--ink:#2b2a26;--mut:#7a746a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,system-ui,sans-serif;display:flex;justify-content:center}
+main{max-width:560px;width:100%;padding:28px 16px 48px;display:grid;gap:14px}
+h1{margin:0;font-size:1.6rem}
+.sub{color:var(--mut);margin:0 0 6px}
+.note{background:#fff;border-radius:12px;padding:12px 14px;color:var(--mut);font-size:.95rem;line-height:1.8;border:1px dashed #d7d1c4}
+.card{display:flex;align-items:center;gap:14px;border-radius:16px;padding:16px;text-decoration:none;border:2px solid;box-shadow:0 2px 8px rgba(0,0,0,.05);position:relative;background:#fff}
+.card .bar{width:12px;align-self:stretch;border-radius:6px;background:currentColor;flex:0 0 12px}
+.card .t{flex:1;display:grid;gap:2px}
+.card .t b{font-size:1.1rem}
+.card .t span{font-size:.92rem;opacity:.85}
+.card .st{font-size:.85rem;font-weight:700;border-radius:999px;padding:4px 12px;background:currentColor}
+.card .st i{font-style:normal;color:#fff}
+.card.open:hover{transform:translateY(-2px)}
+.card.locked{filter:grayscale(.85);opacity:.7;cursor:not-allowed}
+.card .lock{font-size:1.5rem}
+.c-equations{background:#edf6f1;color:#24704f;border-color:#c3dccd}
+.c-functions{background:#f3f0fa;color:#5c43a3;border-color:#d2c8ea}
+.c-linear-functions{background:#edf4fb;color:#215f93;border-color:#c3d9ee}
+.c-inequalities{background:#fbf1ed;color:#9e4b30;border-color:#ebc9bd}
+.c-systems{background:#f7f3e8;color:#865f12;border-color:#ded0b0}
+.msg{background:#fff4d6;border:1px solid #ecd48b;color:#7a5b00;border-radius:12px;padding:12px 14px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <h1>غرف الهروب</h1>
+  <p class="sub">الصف الثالث المتوسط · أ. لطفيه الطلحي</p>
+  <div id="lockedMsg" class="msg" hidden></div>
+  <div class="note">تفتح الغرف حسب خطة المراجعة. ادخلي الغرفة المفتوحة، والباقي يفتح في موعده بإذن الله.</div>
+  <div id="list" style="display:grid;gap:14px"></div>
+</main>
+<script>
+(function(){
+  var S = window.ROOM_SCHEDULE || {};
+  var AR = function(s){ return String(s).replace(/\d/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[d];}); };
+  var fmt = function(iso){
+    var d = new Date(iso);
+    return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-arab',{weekday:'long',day:'numeric',month:'long'}) + ' · ' +
+           d.toLocaleTimeString('ar-SA-u-nu-arab',{hour:'numeric',minute:'2-digit'});
+  };
+  var html = '';
+  Object.keys(S).forEach(function(k){
+    var s = S[k], open = window.roomIsOpen(k);
+    var status = open ? '<span class="st"><i>مفتوحة</i></span>'
+      : s.open ? '<span class="st"><i>تفتح ' + fmt(s.open) + '</i></span>'
+      : '<span class="st"><i>مقفلة</i></span>';
+    var inner = '<div class="bar"></div><div class="t"><b>' + s.title + ': ' + s.sub + '</b><span>' + s.city + '</span></div>' + (open ? '' : '<span class="lock">🔒</span>') + status;
+    html += open
+      ? '<a class="card open c-' + k + '" href="../' + k + '/">' + inner + '</a>'
+      : '<div class="card locked c-' + k + '" aria-disabled="true">' + inner + '</div>';
+  });
+  document.getElementById('list').innerHTML = html;
+  var m = /[?&]locked=([^&]+)/.exec(location.search);
+  if(m && S[m[1]]){
+    var el = document.getElementById('lockedMsg');
+    el.textContent = 'غرفة ' + S[m[1]].title + ' ما فُتحت بعد. ادخلي الغرفة المفتوحة الآن.';
+    el.hidden = false;
+  }
+})();
+</script>
+</body>
+</html>
