@@ -3,7 +3,7 @@ window.ROOM_SCHEDULE = {
   equations:          { title:'الفصل الأول',  sub:'المعادلات الخطية',            city:'قلعة الميزان',      open:'open' },
   functions:          { title:'الفصل الثاني', sub:'العلاقات والدوال الخطية',     city:'متاهة الخرائط',     open:null },
   'linear-functions': { title:'الفصل الثالث', sub:'الدوال الخطية',               city:'برج المنحدرات',     open:null },
-  inequalities:       { title:'الفصل الرابع', sub:'المتباينات الخطية',           city:'جسر الحدود',        open:null },
+  inequalities:       { title:'الفصل الرابع', sub:'المتباينات الخطية',           city:'جسر الحدود',        open:'open' },
   systems:            { title:'الفصل الخامس', sub:'أنظمة المعادلات الخطية',      city:'مدينة التقاطعات',   open:null }
 };
 window.roomIsOpen = function(key){
