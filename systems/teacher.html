@@ -255,7 +255,7 @@ async function delStudent(name){
     } else if (r && r.msg === 'bad_code') {
       $('amsg').textContent = 'الرمز غير صحيح، ما انحذف شي.';
     } else {
-      $('amsg').textContent = 'ما انحذفت. غالبًا تحديث الحذف ما انضاف في Apps Script للحين.';
+      $('amsg').textContent = 'ما انحذفت. غالبًا تحديث الحذف ما انضاف في Apps Script للحين. (رد السكربت: ' + (r && r.msg ? r.msg : JSON.stringify(r)).slice(0, 80) + ')';
     }
   } catch(e) { $('amsg').textContent = 'ما انحذفت. غالبًا تحديث الحذف ما انضاف في Apps Script للحين، أو الاتصال ضعيف.'; }
 }
