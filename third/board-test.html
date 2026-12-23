@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>t</title></head><body>
 <div id="err" style="white-space:pre-wrap;font:14px monospace;direction:ltr">errors:</div>
 <script>window.addEventListener('error',function(e){document.getElementById('err').textContent+='\n'+e.message+' @'+e.lineno+':'+e.colno;});</script>
-<script src="board.js?t=1"></script>
-<script>document.getElementById('err').textContent+='\nwbCv='+!!document.getElementById('wbCv')+' openPen='+!!document.getElementById('openPen');</script>
+<script src="board.js?t=2"></script>
+<script>document.getElementById('err').textContent+='\nwbCv='+!!document.getElementById('wbCv')+' openPen visible='+(document.getElementById('openPen').offsetParent!==null)+' dockParent='+document.querySelector('.erDock').parentNode.tagName;</script>
 </body></html>
