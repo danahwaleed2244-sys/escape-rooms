@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>لوحة المعلمة - أنظمة المعادلات</title>
+<title>لوحة المعلمة - غرف الهروب ثالث متوسط</title>
 <style>
 body{font-family:system-ui,Tahoma,sans-serif;background:#f4f6fb;margin:0;color:#1d2433}
 header{background:#3b3f8f;color:#fff;padding:16px;text-align:center;font-size:20px}
@@ -25,10 +25,13 @@ input{font-size:16px;padding:10px;border-radius:8px;border:1px solid #bbb;width:
 button.primary{font-size:16px;padding:10px 16px;border-radius:8px;background:#3b3f8f;color:#fff;border:0;cursor:pointer}
 .hide{display:none}
 .note{font-size:14px;color:#4a5068;line-height:1.8}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+button.del{border:1px solid #e3b4b4;background:#fff5f5;color:#a11;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer;white-space:nowrap}
+#amsg{color:#3b3f8f;min-height:22px;margin:8px 0;font-weight:600}
 </style>
 </head>
 <body>
-<header>لوحة المعلمة — أنظمة المعادلات</header>
+<header>لوحة المعلمة — غرف الهروب · ثالث متوسط</header>
 <main>
   <div class="card" id="login">
     <p>أدخلي الرمز السري للمعلمة لعرض النتائج:</p>
@@ -37,8 +40,9 @@ button.primary{font-size:16px;padding:10px 16px;border-radius:8px;background:#3b
     <div class="msg" id="msg"></div>
   </div>
   <div id="app" class="hide">
-    <div style="margin-bottom:12px"><label>الفصل: <select id="chap" style="font-size:16px;padding:8px;border-radius:8px"></select></label></div>
+    <div style="margin-bottom:12px"><label>الغرفة: <select id="chap" style="font-size:16px;padding:8px;border-radius:8px"></select></label></div>
     <div class="tabs" id="tabs"></div>
+    <div id="amsg"></div>
     <div id="view"></div>
     <div style="text-align:left"><button id="reload" class="primary">تحديث البيانات</button></div>
   </div>
@@ -46,19 +50,24 @@ button.primary{font-size:16px;padding:10px 16px;border-radius:8px;background:#3b
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbycyBur4ce8eRjeOV4UEYVEqAHj3neHt8bH5BmqDD7H-HpVxOdnkxj72jFAr0mRZBgIGA/exec';
 const TABS = [['overview','نظرة عامة'],['students','الطالبات'],['impact','قياس الأثر'],['skills','المهارات'],['answers','الإجابات']];
-let CODE = '', RAW = null, MODEL = null, CUR = 'overview', CHAP = '';
+const ALL = 'كل الغرف';
 const CHAPS = ['الفصل الأول','الفصل الثاني','الفصل الثالث','الفصل الرابع','الفصل الخامس'];
+const ROOMNAMES = {'الفصل الأول':'المعادلات الخطية','الفصل الثاني':'العلاقات والدوال','الفصل الثالث':'الدوال الخطية','الفصل الرابع':'المتباينات','الفصل الخامس':'أنظمة المعادلات'};
+let CODE = '', RAW = null, MODEL = null, CUR = 'overview', CHAP = ALL;
+// غرفة الفصل الخامس (أنظمة المعادلات) تسجل اسم الغرفة بدون اسم الفصل، فأي غرفة بدون فصل تُحسب للفصل الخامس
 const chapOf = a => { const m = String(a.room||'').split(' · '); return m.length > 1 && CHAPS.includes(m[0]) ? m[0] : 'الفصل الخامس'; };
-
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ar = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-const num = (x, dp) => ar(x.toFixed(dp)).replace('.', '٫');
-const pc = x => x == null ? '—' : ar(Math.round(x)) + '٪';
-const isPre = p => String(p).includes('قبل');
-const isPost = p => String(p).includes('بعد');
-const isOk = v => String(v) === 'true';
-
+// الأرقام تُكتب داخل مقطع من اليسار لليمين، فيظهر ٪ على يسار العدد والإشارة السالبة على يمينه
+const L = s => `<span dir="ltr" style="unicode-bidi:isolate">${s}</span>`;
+const num = (x, dp) => { if (!isFinite(x)) return '∞'; const v = ar(Math.abs(x).toFixed(dp)).replace('.', '٫'); return L(x < 0 ? v + '−' : v); };
+const pc = x => x == null ? '—' : L('٪' + ar(Math.round(x)));
+const gainTxt = g => { if (g == null) return '—'; const r = Math.round(g); return L(ar(Math.abs(r)) + (r > 0 ? '+' : r < 0 ? '−' : '')); };
+const nm = s => String(s ?? '').trim().replace(/\s+/g, ' ');
+const isPre = p => String(p).includes('قبلي');
+const isPost = p => String(p).includes('بعدي');
+const isOk = v => String(v).toLowerCase() === 'true';
 // ---- إحصاء: اختبار t للعينات المرتبطة ----
 function lgamma(x){
   const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];
@@ -110,49 +119,98 @@ function jsonp(params){
   });
 }
 
+function pct(list){ return list.length ? list.filter(a => isOk(a.correct)).length / list.length * 100 : null; }
+function avg(arr){ const v = arr.filter(x => x != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
+// آخر إجابة فقط لكل سؤال في كل مرحلة (لو أعادت الطالبة نفس السؤال)
+function lastOnly(list){
+  const m = new Map();
+  list.forEach(a => m.set(nm(a.name) + '|' + a.phase + '|' + chapOf(a) + '|' + a.qid, a));
+  return [...m.values()];
+}
+function prePost(list){
+  const d = lastOnly(list);
+  const pre = pct(d.filter(a => isPre(a.phase))), post = pct(d.filter(a => isPost(a.phase)));
+  return {pre, post, gain: (pre != null && post != null) ? post - pre : null};
+}
 function build(raw, chap){
-  const ans = raw.answers.filter(a => chapOf(a) === chap);
-  const students = raw.students.map(s => {
-    const mine = ans.filter(a => a.name === s.name);
-    const pre = pct(mine.filter(a => isPre(a.phase)));
-    const post = pct(mine.filter(a => isPost(a.phase)));
-    return {name:s.name, cls:s.cls, pre, post, gain: (pre!=null && post!=null) ? post-pre : null, n: mine.length};
+  const clsOf = {};
+  (raw.students || []).forEach(s => { const k = nm(s.name); if (k && !clsOf[k]) clsOf[k] = s.cls; });
+  const all = (raw.answers || []).filter(a => nm(a.name));
+  all.forEach(a => { const k = nm(a.name); if (!clsOf[k]) clsOf[k] = a.cls; });
+  const ans = chap === ALL ? all : all.filter(a => chapOf(a) === chap);
+  // الطالبات في هذا الفصل = اللي لهن إجابات فيه فقط
+  const names = [...new Set(ans.map(a => nm(a.name)))];
+  const students = names.map(name => {
+    const mine = ans.filter(a => nm(a.name) === name);
+    const rooms = {};
+    CHAPS.forEach(c => { const r = mine.filter(a => chapOf(a) === c); if (r.length) rooms[c] = Object.assign(prePost(r), {n: r.length}); });
+    return Object.assign({name, cls: clsOf[name] || '', n: mine.length, rooms}, prePost(mine));
   });
+  // سجلن دخول وما لهن ولا إجابة في أي غرفة
+  const answered = new Set(all.map(a => nm(a.name)));
+  const idle = Object.keys(clsOf).filter(k => !answered.has(k)).map(k => ({name:k, cls:clsOf[k]}));
   const skills = {};
-  ans.forEach(a => {
+  lastOnly(ans).forEach(a => {
     if (!a.skill) return;
     const k = a.skill; skills[k] = skills[k] || {pre:[], post:[]};
     if (isPre(a.phase)) skills[k].pre.push(a); else if (isPost(a.phase)) skills[k].post.push(a);
   });
-  return {students, ans, skills};
+  return {students, ans, skills, idle};
 }
-function pct(list){ return list.length ? list.filter(a => isOk(a.correct)).length / list.length * 100 : null; }
-function avg(arr){ const v = arr.filter(x => x != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
-
-// ---- العرض ----
+// زوج (طالبة، غرفة) لكل من لها قبلي وبعدي
+function pairsOf(m, chap){
+  const out = [];
+  m.students.forEach(s => Object.entries(s.rooms).forEach(([c, r]) => { if ((chap === ALL || c === chap) && r.gain != null) out.push({gain: r.gain}); }));
+  return out;
+}
+const delBtn = name => `<button class="del" data-del="${esc(name)}" title="حذف الطالبة">🗑️ حذف</button>`;
 function view(){
   const m = MODEL; let h = '';
+  const inAll = CHAP === ALL;
   if (CUR === 'overview') {
-    const pre = avg(m.students.map(s=>s.pre)), post = avg(m.students.map(s=>s.post));
+    const pp = pairsOf(m, CHAP);
+    const preAll = [], postAll = [];
+    m.students.forEach(s => Object.entries(s.rooms).forEach(([c, r]) => { if (inAll || c === CHAP) { preAll.push(r.pre); postAll.push(r.post); } }));
     h = `<div class="card"><div class="kpis">
-      <div class="kpi"><b>${ar(m.students.length)}</b>عدد الطالبات</div>
+      <div class="kpi"><b>${ar(m.students.length)}</b>طالبات لهن إجابات</div>
       <div class="kpi"><b>${ar(m.ans.length)}</b>عدد الإجابات</div>
-      <div class="kpi"><b>${pc(pre)}</b>متوسط القبلي</div>
-      <div class="kpi"><b>${pc(post)}</b>متوسط البعدي</div>
+      <div class="kpi"><b>${pc(avg(preAll))}</b>متوسط القبلي</div>
+      <div class="kpi"><b>${pc(avg(postAll))}</b>متوسط البعدي</div>
+      <div class="kpi"><b>${ar(pp.length)}</b>${inAll ? 'غرف مكتملة (قبلي وبعدي)' : 'طالبات أكملن القبلي والبعدي'}</div>
     </div></div>`;
+    if (inAll) {
+      h += `<div class="card"><table><tr><th>الغرفة</th><th>الطالبات</th><th>متوسط القبلي</th><th>متوسط البعدي</th></tr>` +
+        CHAPS.map(c => { const rs = m.students.map(s => s.rooms[c]).filter(Boolean);
+          return `<tr><td>${c} · ${ROOMNAMES[c]}</td><td>${ar(rs.length)}</td><td>${pc(avg(rs.map(r=>r.pre)))}</td><td>${pc(avg(rs.map(r=>r.post)))}</td></tr>`; }).join('') +
+        `</table></div>`;
+    }
   }
   if (CUR === 'students') {
-    h = `<div class="card"><table><tr><th>الاسم</th><th>الفصل</th><th>قبلي</th><th>بعدي</th><th>الفرق</th><th>عدد الإجابات</th></tr>` +
-      m.students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${pc(s.pre)}</td><td>${pc(s.post)}</td><td>${s.gain==null?'—':(s.gain>=0?'+':'')+ar(Math.round(s.gain))}</td><td>${ar(s.n)}</td></tr>`).join('') +
-      `</table></div>`;
+    if (inAll) {
+      h = `<div class="card"><p class="note">كل خانة فيها: القبلي ← البعدي لنفس الغرفة. الشرطة (—) تعني إنها ما دخلت الغرفة.</p><div class="scroll"><table><tr><th>الاسم</th><th>الفصل</th>` +
+        CHAPS.map(c => `<th>${ROOMNAMES[c]}</th>`).join('') + `<th></th></tr>` +
+        m.students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td>` +
+          CHAPS.map(c => { const r = s.rooms[c]; return `<td>${r ? pc(r.pre) + ' ← ' + pc(r.post) : '—'}</td>`; }).join('') +
+          `<td>${delBtn(s.name)}</td></tr>`).join('') +
+        `</table></div></div>`;
+    } else {
+      h = `<div class="card"><div class="scroll"><table><tr><th>الاسم</th><th>الفصل</th><th>قبلي</th><th>بعدي</th><th>الفرق</th><th>عدد الإجابات</th><th></th></tr>` +
+        (m.students.length ? m.students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${pc(s.pre)}</td><td>${pc(s.post)}</td><td>${gainTxt(s.gain)}</td><td>${ar(s.n)}</td><td>${delBtn(s.name)}</td></tr>`).join('')
+          : `<tr><td colspan="7">ما دخلت أي طالبة هذي الغرفة إلى الآن.</td></tr>`) +
+        `</table></div></div>`;
+    }
+    if (inAll && m.idle.length) {
+      h += `<div class="card"><p><b>سجلن دخول وما حلّين ولا سؤال:</b></p><table>` +
+        m.idle.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${delBtn(s.name)}</td></tr>`).join('') + `</table></div>`;
+    }
   }
   if (CUR === 'impact') {
-    const r = impact(m.students);
-    h = r ? `<div class="card"><p>عدد الطالبات اللواتي لهن قبلي وبعدي: ${ar(r.n)}</p>
-      <p>متوسط الفرق (بعدي − قبلي): ${num(r.mean,1)}٪</p>
+    const r = impact(pairsOf(m, CHAP));
+    h = r ? `<div class="card"><p>${inAll ? 'عدد الغرف المكتملة (طالبة في غرفة لها قبلي وبعدي)' : 'عدد الطالبات اللواتي لهن قبلي وبعدي'}: ${ar(r.n)}</p>
+      <p>متوسط الفرق (بعدي − قبلي): ${num(r.mean,1)} نقطة مئوية</p>
       <p>قيمة t: ${num(r.t,2)} — الدلالة الإحصائية (p): ${num(r.p,3)}</p>
-      <p>حجم الأثر (Cohen d): ${num(r.d,2)}</p>
-      <p class="note">${r.p < 0.05 ? 'الفرق دال إحصائياً عند مستوى 0.05.' : 'الفرق غير دال إحصائياً عند مستوى 0.05، والعينة صغيرة في الغالب.'}</p></div>`
+      <p>حجم الأثر (Cohen d): ${r.sd ? num(r.d,2) : '—'}</p>
+      <p class="note">${r.p < 0.05 ? 'الفرق دال إحصائياً عند مستوى ٠٫٠٥.' : 'الفرق غير دال إحصائياً عند مستوى ٠٫٠٥، والعينة صغيرة في الغالب.'}</p></div>`
       : `<div class="card">تحتاج على الأقل طالبتين لديهن قبلي وبعدي لحساب قياس الأثر.</div>`;
   }
   if (CUR === 'skills') {
@@ -167,34 +225,46 @@ function view(){
   }
   if (CUR === 'answers') {
     const last = m.ans.slice(-60).reverse();
-    h = `<div class="card"><table><tr><th>الوقت</th><th>الاسم</th><th>المرحلة</th><th>الغرفة</th><th>السؤال</th><th>صحيحة</th></tr>` +
-      last.map(a => `<tr><td>${esc(a.time.slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(a.phase)}</td><td>${esc(String(a.room).split(' · ').pop())}</td><td>${esc(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
-      `</table></div>`;
+    h = `<div class="card"><div class="scroll"><table><tr><th>الوقت</th><th>الاسم</th><th>المرحلة</th><th>الفصل</th><th>الغرفة</th><th>السؤال</th><th>صحيحة</th></tr>` +
+      last.map(a => `<tr><td>${esc(String(a.time).slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(a.phase)}</td><td>${esc(chapOf(a))}</td><td>${esc(String(a.room).split(' · ').pop())}</td><td>${esc(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
+      `</table></div></div>`;
   }
   $('view').innerHTML = h;
   $('tabs').innerHTML = TABS.map(([k,t]) => `<button data-k="${k}" class="${k===CUR?'on':''}">${t}</button>`).join('');
 }
-
 async function load(){
-  $('msg').textContent = 'جاري التحميل...';
+  $('msg').textContent = 'جاري التحميل...'; $('amsg').textContent = '';
   try {
     const r = await jsonp({action:'all', code: CODE});
     if (!r.ok) { $('msg').textContent = r.msg === 'bad_code' ? 'الرمز غير صحيح' : 'تعذر تحميل البيانات'; return; }
     RAW = r;
-    const have = CHAPS.filter(c => r.answers.some(a => chapOf(a) === c));
-    if (!CHAP) CHAP = have.length ? have[0] : 'الفصل الخامس';
-    $('chap').innerHTML = CHAPS.map(c => `<option ${c===CHAP?'selected':''}>${c}</option>`).join('');
+    $('chap').innerHTML = [ALL, ...CHAPS].map(c => `<option value="${c}" ${c===CHAP?'selected':''}>${c === ALL ? c : c + ' · ' + ROOMNAMES[c]}</option>`).join('');
     MODEL = build(RAW, CHAP);
     $('login').classList.add('hide'); $('app').classList.remove('hide');
     $('msg').textContent = ''; view();
-  } catch(e) { $('msg').textContent = 'تعذر الاتصال، جربي مرة ثانية'; }
+  } catch(e) { $('msg').textContent = 'تعذر الاتصال، جربي مرة ثانية'; $('amsg').textContent = 'تعذر الاتصال، جربي مرة ثانية'; }
 }
-
+async function delStudent(name){
+  if (!confirm('متأكدة تبغين تحذفين «' + name + '»؟\nبينحذف اسمها من الطالبات وكل إجاباتها في الغرف الخمس، وما يرجع.')) return;
+  $('amsg').textContent = 'جاري الحذف...';
+  try {
+    const r = await jsonp({action:'deleteStudent', code: CODE, name});
+    if (r && r.ok) {
+      await load();
+      $('amsg').textContent = 'انحذفت «' + name + '» (' + ar(r.students || 0) + ' تسجيل دخول، ' + ar(r.answers || 0) + ' إجابة).';
+    } else if (r && r.msg === 'bad_code') {
+      $('amsg').textContent = 'الرمز غير صحيح، ما انحذف شي.';
+    } else {
+      $('amsg').textContent = 'ما انحذفت. غالبًا تحديث الحذف ما انضاف في Apps Script للحين.';
+    }
+  } catch(e) { $('amsg').textContent = 'ما انحذفت. غالبًا تحديث الحذف ما انضاف في Apps Script للحين، أو الاتصال ضعيف.'; }
+}
 $('go').onclick = () => { CODE = $('code').value.trim(); if (CODE) load(); };
 $('code').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 $('reload').onclick = load;
 $('chap').onchange = () => { CHAP = $('chap').value; MODEL = build(RAW, CHAP); view(); };
 $('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { CUR = k; view(); } };
+$('view').onclick = e => { const b = e.target.closest('[data-del]'); if (b) delStudent(b.dataset.del); };
 </script>
 <!-- lt-rights:start -->
 <style id="lt-rights-css">#lt-wm{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;user-select:none;-webkit-user-select:none;z-index:9998;background-repeat:repeat;background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczNDAnIGhlaWdodD0nMjAwJz48dGV4dCB4PScxNzAnIHk9JzEwMCcgdHJhbnNmb3JtPSdyb3RhdGUoLTI1IDE3MCAxMDApJyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBkaXJlY3Rpb249J3J0bCcgZm9udC1mYW1pbHk9J1RhaG9tYSxTZWdvZSBVSSxBcmlhbCxzYW5zLXNlcmlmJyBmb250LXNpemU9JzE1JyBmb250LXdlaWdodD0nNzAwJyBmaWxsPScjNmY2Zjg2JyBmaWxsLW9wYWNpdHk9Jy4xMCc+2KMuINmE2LfZgdmK2Ycg2KfZhNi32YTYrdmKIMK3INmF2KrZiNiz2LfYqSDYp9mE2LPZitmEINin2YTYtdi62YrYsTwvdGV4dD48L3N2Zz4=")}#lt-rights{display:block;clear:both;box-sizing:border-box;width:100%;margin:0;padding:12px 10px calc(64px + env(safe-area-inset-bottom,0px));text-align:center;direction:rtl;font:500 12px/1.6 Tahoma,"Segoe UI",system-ui,sans-serif;color:#6b6b80;background:transparent;pointer-events:none;user-select:none;-webkit-user-select:none}#lt-rights.lt-fx{position:fixed;left:0;right:0;bottom:0;z-index:9998;padding:2px 8px calc(2px + env(safe-area-inset-bottom,0px));font-size:10px;opacity:.75}@media print{#lt-wm{display:none!important}#lt-rights{position:static!important;opacity:1!important}}</style>
