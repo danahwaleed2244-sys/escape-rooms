@@ -49,61 +49,28 @@ button.del{border:1px solid #e3b4b4;background:#fff5f5;color:#a11;border-radius:
 </main>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbycyBur4ce8eRjeOV4UEYVEqAHj3neHt8bH5BmqDD7H-HpVxOdnkxj72jFAr0mRZBgIGA/exec';
-const TABS = [['overview','نظرة عامة'],['students','الطالبات'],['impact','قياس الأثر'],['skills','المهارات'],['answers','الإجابات']];
+const TABS = [['overview','نظرة عامة'],['students','الطالبات'],['skills','المهارات'],['answers','الإجابات']];
 const ALL = 'كل الغرف';
 const CHAPS = ['الفصل الأول','الفصل الثاني','الفصل الثالث','الفصل الرابع','الفصل الخامس'];
 const ROOMNAMES = {'الفصل الأول':'المعادلات الخطية','الفصل الثاني':'العلاقات والدوال','الفصل الثالث':'الدوال الخطية','الفصل الرابع':'المتباينات','الفصل الخامس':'أنظمة المعادلات'};
+// كل غرفة هروب: ٤ غرف × ٥ أسئلة + باب الخروج
+const TOTAL_Q = 21;
 let CODE = '', RAW = null, MODEL = null, CUR = 'overview', CHAP = ALL;
 // غرفة الفصل الخامس (أنظمة المعادلات) تسجل اسم الغرفة بدون اسم الفصل، فأي غرفة بدون فصل تُحسب للفصل الخامس
 const chapOf = a => { const m = String(a.room||'').split(' · '); return m.length > 1 && CHAPS.includes(m[0]) ? m[0] : 'الفصل الخامس'; };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ar = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-// الأرقام تُكتب داخل مقطع من اليسار لليمين، فيظهر ٪ على يسار العدد والإشارة السالبة على يمينه
+// الأرقام تُكتب داخل مقطع من اليسار لليمين، فيظهر ٪ على يسار العدد
 const L = s => `<span dir="ltr" style="unicode-bidi:isolate">${s}</span>`;
-const num = (x, dp) => { if (!isFinite(x)) return '∞'; const v = ar(Math.abs(x).toFixed(dp)).replace('.', '٫'); return L(x < 0 ? v + '−' : v); };
 const pc = x => x == null ? '—' : L('٪' + ar(Math.round(x)));
-const gainTxt = g => { if (g == null) return '—'; const r = Math.round(g); return L(ar(Math.abs(r)) + (r > 0 ? '+' : r < 0 ? '−' : '')); };
 const nm = s => String(s ?? '').trim().replace(/\s+/g, ' ');
-const isPre = p => String(p).includes('قبلي');
-const isPost = p => String(p).includes('بعدي');
+// إجابات الغرف فقط (التشخيص القبلي والبعدي انحذف من الغرف، وأي سطور قديمة له ما تنحسب)
+const isPractice = a => !/قبلي|بعدي/.test(String(a.phase)) && !/تشخيص/.test(String(a.room));
 const isOk = v => String(v).toLowerCase() === 'true';
-// ---- إحصاء: اختبار t للعينات المرتبطة ----
-function lgamma(x){
-  const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];
-  let y=x, t=x+5.5; t-=(x+0.5)*Math.log(t);
-  let s=1.000000000190015; for(const cj of c){ y++; s+=cj/y; }
-  return -t+Math.log(2.5066282746310005*s/x);
-}
-function betacf(a,b,x){
-  const FP=1e-300; let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;
-  if(Math.abs(d)<FP)d=FP; d=1/d; let h=d;
-  for(let m=1;m<=200;m++){
-    const m2=2*m; let aa=m*(b-m)*x/((qam+m2)*(a+m2));
-    d=1+aa*d; if(Math.abs(d)<FP)d=FP; c=1+aa/c; if(Math.abs(c)<FP)c=FP; d=1/d; h*=d*c;
-    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
-    d=1+aa*d; if(Math.abs(d)<FP)d=FP; c=1+aa/c; if(Math.abs(c)<FP)c=FP; d=1/d;
-    const del=d*c; h*=del; if(Math.abs(del-1)<3e-12)break;
-  }
-  return h;
-}
-function ibeta(x,a,b){
-  if(x<=0)return 0; if(x>=1)return 1;
-  const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
-  return x<(a+1)/(a+b+2) ? bt*betacf(a,b,x)/a : 1-bt*betacf(b,a,1-x)/b;
-}
-function pTwo(t,df){ return ibeta(df/(df+t*t), df/2, 0.5); }
-
-function impact(students){
-  const pairs = students.filter(s => s.gain != null);
-  const n = pairs.length; if (n < 2) return null;
-  const diffs = pairs.map(s => s.gain);
-  const mean = diffs.reduce((a,b)=>a+b,0)/n;
-  const sd = Math.sqrt(diffs.reduce((a,b)=>a+(b-mean)**2,0)/(n-1));
-  const t = sd === 0 ? Infinity : mean/(sd/Math.sqrt(n));
-  const p = isFinite(t) ? pTwo(t, n-1) : 0;
-  return {n, mean, sd, t, p, d: sd ? mean/sd : 0};
-}
+// رقم السؤال (مثل ١-٢) يكتب نصًا عشان ما يتحول لتاريخ في الجدول
+const qkey = a => { const t = String((a && typeof a === 'object' ? a.qid : a) ?? '').trim(); if (/^exit$/i.test(t) || /^\d+-\d+$/.test(t)) return t; const ms = Date.parse(t); if (!/\d{4}/.test(t) || isNaN(ms)) return t; const d = new Date(Math.round(ms / 864e5) * 864e5); return (d.getUTCMonth()+1) + '-' + d.getUTCDate(); };
+const qidTxt = q => L(ar(qkey(q)));
 
 // ---- الاتصال بالسكريبت (JSONP) ----
 function jsonp(params){
@@ -119,83 +86,82 @@ function jsonp(params){
   });
 }
 
-function pct(list){ return list.length ? list.filter(a => isOk(a.correct)).length / list.length * 100 : null; }
+function pct(list){ return list.length ? list.filter(isOk).length / list.length * 100 : null; }
 function avg(arr){ const v = arr.filter(x => x != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
-// آخر إجابة فقط لكل سؤال في كل مرحلة (لو أعادت الطالبة نفس السؤال)
-function lastOnly(list){
-  const m = new Map();
-  list.forEach(a => m.set(nm(a.name) + '|' + a.phase + '|' + chapOf(a) + '|' + a.qid, a));
-  return [...m.values()];
-}
-function prePost(list){
-  const d = lastOnly(list);
-  const pre = pct(d.filter(a => isPre(a.phase))), post = pct(d.filter(a => isPost(a.phase)));
-  return {pre, post, gain: (pre != null && post != null) ? post - pre : null};
+// ملخص محاولات طالبة في غرفة: الأسئلة اللي حلتها صح، الصح من أول محاولة، الأخطاء، وهل خرجت من باب الخروج
+function roomStats(list){
+  const byQ = new Map();
+  list.forEach(a => { const k = qkey(a); if (!byQ.has(k)) byQ.set(k, []); byQ.get(k).push(a); });
+  const solved = [...byQ.values()].filter(xs => xs.some(x => isOk(x.correct))).length;
+  const first = [...byQ.values()].map(xs => isOk(xs[0].correct));
+  const wrong = list.filter(a => !isOk(a.correct)).length;
+  const escaped = list.some(a => /^exit$/i.test(String(a.qid)) && isOk(a.correct));
+  return {solved, seen: byQ.size, first: pct(first), wrong, escaped, n: list.length};
 }
 function build(raw, chap){
   const clsOf = {};
   (raw.students || []).forEach(s => { const k = nm(s.name); if (k && !clsOf[k]) clsOf[k] = s.cls; });
-  const all = (raw.answers || []).filter(a => nm(a.name));
+  const all = (raw.answers || []).filter(a => nm(a.name) && isPractice(a));
   all.forEach(a => { const k = nm(a.name); if (!clsOf[k]) clsOf[k] = a.cls; });
   const ans = chap === ALL ? all : all.filter(a => chapOf(a) === chap);
-  // الطالبات في هذا الفصل = اللي لهن إجابات فيه فقط
+  // الطالبات في هذي الغرفة = اللي لهن إجابات فيها فقط
   const names = [...new Set(ans.map(a => nm(a.name)))];
   const students = names.map(name => {
     const mine = ans.filter(a => nm(a.name) === name);
     const rooms = {};
-    CHAPS.forEach(c => { const r = mine.filter(a => chapOf(a) === c); if (r.length) rooms[c] = Object.assign(prePost(r), {n: r.length}); });
-    return Object.assign({name, cls: clsOf[name] || '', n: mine.length, rooms}, prePost(mine));
+    CHAPS.forEach(c => { const r = mine.filter(a => chapOf(a) === c); if (r.length) rooms[c] = roomStats(r); });
+    const rs = Object.values(rooms);
+    return {name, cls: clsOf[name] || '', rooms, n: mine.length,
+      solved: rs.reduce((x,r)=>x+r.solved,0), wrong: rs.reduce((x,r)=>x+r.wrong,0),
+      first: avg(rs.map(r=>r.first)), escaped: rs.filter(r=>r.escaped).length};
   });
   // سجلن دخول وما لهن ولا إجابة في أي غرفة
   const answered = new Set(all.map(a => nm(a.name)));
   const idle = Object.keys(clsOf).filter(k => !answered.has(k)).map(k => ({name:k, cls:clsOf[k]}));
+  // المهارات = دروس الغرف، بنسبة الصح من أول محاولة لكل سؤال
   const skills = {};
-  lastOnly(ans).forEach(a => {
-    if (!a.skill) return;
-    const k = a.skill; skills[k] = skills[k] || {pre:[], post:[]};
-    if (isPre(a.phase)) skills[k].pre.push(a); else if (isPost(a.phase)) skills[k].post.push(a);
+  const firsts = new Map();
+  ans.forEach(a => { const k = nm(a.name) + '|' + chapOf(a) + '|' + qkey(a); if (!firsts.has(k)) firsts.set(k, a); });
+  [...firsts.values()].forEach(a => {
+    if (!a.skill || /^exit$/i.test(String(a.qid))) return;
+    const k = (chap === ALL ? ROOMNAMES[chapOf(a)] + ' · ' : '') + a.skill;
+    (skills[k] = skills[k] || []).push(a.correct);
   });
   return {students, ans, skills, idle};
 }
-// زوج (طالبة، غرفة) لكل من لها قبلي وبعدي
-function pairsOf(m, chap){
-  const out = [];
-  m.students.forEach(s => Object.entries(s.rooms).forEach(([c, r]) => { if ((chap === ALL || c === chap) && r.gain != null) out.push({gain: r.gain}); }));
-  return out;
-}
 const delBtn = name => `<button class="del" data-del="${esc(name)}" title="حذف الطالبة">🗑️ حذف</button>`;
+const solvedTxt = r => L(ar(r.solved) + ' / ' + ar(TOTAL_Q));
 function view(){
   const m = MODEL; let h = '';
   const inAll = CHAP === ALL;
   if (CUR === 'overview') {
-    const pp = pairsOf(m, CHAP);
-    const preAll = [], postAll = [];
-    m.students.forEach(s => Object.entries(s.rooms).forEach(([c, r]) => { if (inAll || c === CHAP) { preAll.push(r.pre); postAll.push(r.post); } }));
+    const rs = []; m.students.forEach(s => Object.entries(s.rooms).forEach(([c, r]) => { if (inAll || c === CHAP) rs.push(r); }));
     h = `<div class="card"><div class="kpis">
-      <div class="kpi"><b>${ar(m.students.length)}</b>طالبات لهن إجابات</div>
-      <div class="kpi"><b>${ar(m.ans.length)}</b>عدد الإجابات</div>
-      <div class="kpi"><b>${pc(avg(preAll))}</b>متوسط القبلي</div>
-      <div class="kpi"><b>${pc(avg(postAll))}</b>متوسط البعدي</div>
-      <div class="kpi"><b>${ar(pp.length)}</b>${inAll ? 'غرف مكتملة (قبلي وبعدي)' : 'طالبات أكملن القبلي والبعدي'}</div>
-    </div></div>`;
+      <div class="kpi"><b>${ar(m.students.length)}</b>طالبات دخلن الغرف</div>
+      <div class="kpi"><b>${ar(rs.filter(r=>r.escaped).length)}</b>${inAll ? 'مرات هروب (غرفة مكتملة)' : 'طالبات هربن من الغرفة'}</div>
+      <div class="kpi"><b>${ar(rs.reduce((x,r)=>x+r.solved,0))}</b>سؤال محلول</div>
+      <div class="kpi"><b>${pc(avg(rs.map(r=>r.first)))}</b>الصح من أول محاولة</div>
+      <div class="kpi"><b>${ar(rs.reduce((x,r)=>x+r.wrong,0))}</b>محاولة خاطئة</div>
+    </div><p class="note">كل غرفة فيها ${ar(TOTAL_Q)} سؤالًا: أربع غرف في كل واحدة ٥ أسئلة، وباب الخروج.</p></div>`;
     if (inAll) {
-      h += `<div class="card"><table><tr><th>الغرفة</th><th>الطالبات</th><th>متوسط القبلي</th><th>متوسط البعدي</th></tr>` +
-        CHAPS.map(c => { const rs = m.students.map(s => s.rooms[c]).filter(Boolean);
-          return `<tr><td>${c} · ${ROOMNAMES[c]}</td><td>${ar(rs.length)}</td><td>${pc(avg(rs.map(r=>r.pre)))}</td><td>${pc(avg(rs.map(r=>r.post)))}</td></tr>`; }).join('') +
-        `</table></div>`;
+      h += `<div class="card"><div class="scroll"><table><tr><th>الغرفة</th><th>دخلنها</th><th>هربن</th><th>الصح من أول محاولة</th><th>متوسط الأخطاء</th></tr>` +
+        CHAPS.map(c => { const xs = m.students.map(s => s.rooms[c]).filter(Boolean);
+          const mw = avg(xs.map(r=>r.wrong));
+          return `<tr><td>${c} · ${ROOMNAMES[c]}</td><td>${ar(xs.length)}</td><td>${ar(xs.filter(r=>r.escaped).length)}</td><td>${pc(avg(xs.map(r=>r.first)))}</td><td>${mw == null ? '—' : L(ar(Math.round(mw)))}</td></tr>`; }).join('') +
+        `</table></div></div>`;
     }
   }
   if (CUR === 'students') {
     if (inAll) {
-      h = `<div class="card"><p class="note">كل خانة فيها: القبلي ← البعدي لنفس الغرفة. الشرطة (—) تعني إنها ما دخلت الغرفة.</p><div class="scroll"><table><tr><th>الاسم</th><th>الفصل</th>` +
+      h = `<div class="card"><p class="note">كل خانة فيها: عدد الأسئلة اللي حلتها من ${ar(TOTAL_Q)}، و✔ إذا هربت من الغرفة. الشرطة (—) تعني إنها ما دخلت الغرفة.</p><div class="scroll"><table><tr><th>الاسم</th><th>الفصل</th>` +
         CHAPS.map(c => `<th>${ROOMNAMES[c]}</th>`).join('') + `<th></th></tr>` +
         m.students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td>` +
-          CHAPS.map(c => { const r = s.rooms[c]; return `<td>${r ? pc(r.pre) + ' ← ' + pc(r.post) : '—'}</td>`; }).join('') +
+          CHAPS.map(c => { const r = s.rooms[c]; return `<td>${r ? solvedTxt(r) + (r.escaped ? ' ✔' : '') : '—'}</td>`; }).join('') +
           `<td>${delBtn(s.name)}</td></tr>`).join('') +
         `</table></div></div>`;
     } else {
-      h = `<div class="card"><div class="scroll"><table><tr><th>الاسم</th><th>الفصل</th><th>قبلي</th><th>بعدي</th><th>الفرق</th><th>عدد الإجابات</th><th></th></tr>` +
-        (m.students.length ? m.students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${pc(s.pre)}</td><td>${pc(s.post)}</td><td>${gainTxt(s.gain)}</td><td>${ar(s.n)}</td><td>${delBtn(s.name)}</td></tr>`).join('')
+      h = `<div class="card"><div class="scroll"><table><tr><th>الاسم</th><th>الفصل</th><th>الأسئلة المحلولة</th><th>الصح من أول محاولة</th><th>الأخطاء</th><th>هربت</th><th></th></tr>` +
+        (m.students.length ? m.students.map(s => { const r = s.rooms[CHAP]; return `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${solvedTxt(r)}</td><td>${pc(r.first)}</td><td>${L(ar(r.wrong))}</td><td>${r.escaped ? '✔' : '—'}</td><td>${delBtn(s.name)}</td></tr>`; }).join('')
           : `<tr><td colspan="7">ما دخلت أي طالبة هذي الغرفة إلى الآن.</td></tr>`) +
         `</table></div></div>`;
     }
@@ -204,29 +170,20 @@ function view(){
         m.idle.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${delBtn(s.name)}</td></tr>`).join('') + `</table></div>`;
     }
   }
-  if (CUR === 'impact') {
-    const r = impact(pairsOf(m, CHAP));
-    h = r ? `<div class="card"><p>${inAll ? 'عدد الغرف المكتملة (طالبة في غرفة لها قبلي وبعدي)' : 'عدد الطالبات اللواتي لهن قبلي وبعدي'}: ${ar(r.n)}</p>
-      <p>متوسط الفرق (بعدي − قبلي): ${num(r.mean,1)} نقطة مئوية</p>
-      <p>قيمة t: ${num(r.t,2)} — الدلالة الإحصائية (p): ${num(r.p,3)}</p>
-      <p>حجم الأثر (Cohen d): ${r.sd ? num(r.d,2) : '—'}</p>
-      <p class="note">${r.p < 0.05 ? 'الفرق دال إحصائياً عند مستوى ٠٫٠٥.' : 'الفرق غير دال إحصائياً عند مستوى ٠٫٠٥، والعينة صغيرة في الغالب.'}</p></div>`
-      : `<div class="card">تحتاج على الأقل طالبتين لديهن قبلي وبعدي لحساب قياس الأثر.</div>`;
-  }
   if (CUR === 'skills') {
-    const rows = Object.entries(m.skills).map(([k,v]) => ({k, pre: pct(v.pre), post: pct(v.post)}))
-      .sort((a,b) => (b.post??-1) - (a.post??-1));
-    h = `<div class="card">` + (rows.length ? rows.map(r => `
+    const rows = Object.entries(m.skills).map(([k,v]) => ({k, p: pct(v), n: v.length}))
+      .sort((a,b) => a.p - b.p);
+    h = `<div class="card"><p class="note">نسبة الإجابات الصحيحة من أول محاولة في كل درس، والأضعف أول.</p>` + (rows.length ? rows.map(r => `
       <div class="row"><div>${esc(r.k)}</div>
-        <div><div class="bar"><span style="width:${r.post??0}%"></span></div>
-        <small>قبلي ${pc(r.pre)}</small></div>
-        <div>${pc(r.post)}</div></div>`).join('')
+        <div><div class="bar"><span style="width:${r.p??0}%"></span></div>
+        <small>${L(ar(r.n))} إجابة</small></div>
+        <div>${pc(r.p)}</div></div>`).join('')
       : 'لا توجد إجابات مسجلة بعد.') + `</div>`;
   }
   if (CUR === 'answers') {
     const last = m.ans.slice(-60).reverse();
-    h = `<div class="card"><div class="scroll"><table><tr><th>الوقت</th><th>الاسم</th><th>المرحلة</th><th>الفصل</th><th>الغرفة</th><th>السؤال</th><th>صحيحة</th></tr>` +
-      last.map(a => `<tr><td>${esc(String(a.time).slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(a.phase)}</td><td>${esc(chapOf(a))}</td><td>${esc(String(a.room).split(' · ').pop())}</td><td>${esc(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
+    h = `<div class="card"><div class="scroll"><table><tr><th>الوقت</th><th>الاسم</th><th>الفصل</th><th>الغرفة</th><th>السؤال</th><th>صحيحة</th></tr>` +
+      last.map(a => `<tr><td>${esc(String(a.time).slice(0,16).replace('T',' '))}</td><td>${esc(a.name)}</td><td>${esc(chapOf(a))}</td><td>${esc(String(a.room).split(' · ').pop())}</td><td>${/^exit$/i.test(String(a.qid)) ? 'باب الخروج' : qidTxt(a.qid)}</td><td>${isOk(a.correct)?'✔':'✘'}</td></tr>`).join('') +
       `</table></div></div>`;
   }
   $('view').innerHTML = h;

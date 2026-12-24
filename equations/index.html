@@ -289,6 +289,15 @@ const LETTERS = ['أ','ب','ج','د'];
 const AR = s => String(s).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 const EN = s => String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 let S = load() || fresh();
+/* نسخ محفوظة من وقت التشخيص: ترجع للغرف مباشرة */
+function migrate(){
+  if(!S) return;
+  S.skip = [];
+  if(['pre','results'].includes(S.stage)){ Object.assign(S,{stage:'q',room:0,q:0,got:[],tried:[],mistakes:0,start:Date.now()}); }
+  else if(['post','compare'].includes(S.stage)){ S.stage='done'; S.end = S.end || Date.now(); }
+  ['idx','pend','ans','levels','postLevels'].forEach(k => delete S[k]);
+}
+migrate(); save();
 function fresh(){ return {name:"",cls:"",room:-1,q:0,stage:"start",got:[],tried:[],mistakes:0,start:0,end:0}; }
 function load(){ try{ return JSON.parse(localStorage.getItem(KEY)); }catch(e){ return null; } }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
@@ -310,9 +319,6 @@ function mapHtml(){
 
 function render(){
   if(S.stage==='start') return renderStart();
-  if(S.stage==='pre'||S.stage==='post') return renderAssess();
-  if(S.stage==='results') return renderResults();
-  if(S.stage==='compare') return renderCompare();
   if(S.stage==='done') return renderDone();
   if(S.stage==='code') return renderCode();
   if(S.room === ROOMS.length) return renderQ(EXIT, true);
@@ -346,7 +352,7 @@ function renderStart(){
     sendJSON({action:'login', name:n, pin:p, cls:c}).then(res => {
       if(res && res.ok){
         S = Object.assign(fresh(), {name:n, cls:c});
-        S.stage='pre'; S.idx=0; S.pend={}; S.ans=[]; S.skip=[];
+        S.stage='q'; S.room=0; S.q=0; S.got=[]; S.tried=[]; S.mistakes=0; S.start=Date.now(); S.skip=[];
         save(); render(); window.scrollTo(0,0);
       } else {
         le.textContent = (res && res.msg==='wrong_pin') ? 'الرقم السري غير صحيح. إذا نسيتِه كلّمي معلمتك.' : 'تعذر التسجيل، حاولي مرة ثانية. (السبب: ' + (res && res.msg ? res.msg : 'غير معروف') + (res && res.raw ? ' | ' + res.raw : '') + ')';
@@ -416,7 +422,7 @@ function choose(i, item, isExit){
 
 function next(isExit){
   S.tried = [];
-  if(isExit){ startAssess('post'); return; }
+  if(isExit){ S.stage='done'; S.end=Date.now(); }
   else if(S.q < ROOMS[S.room].qs.length-1){ S.q++; }
   else { S.stage='code'; }
   save(); render(); window.scrollTo(0,0);
@@ -452,51 +458,13 @@ function renderCode(){
   };
 }
 
-/* ===== التشخيص القبلي والبعدي + التسجيل في الجدول ===== */
+/* ===== تسجيل إجابات الغرف في الجدول ===== */
 const APPS_URL = 'https://script.google.com/macros/s/AKfycbycyBur4ce8eRjeOV4UEYVEqAHj3neHt8bH5BmqDD7H-HpVxOdnkxj72jFAr0mRZBgIGA/exec';
-const SKILL_NAMES = ['كتابة المعادلات', 'حل المعادلات المتعددة الخطوات', 'المتغير في الطرفين', 'القيمة المطلقة'];
 const style = document.createElement('style');
 style.textContent = '.chip{display:inline-block;margin:4px;padding:8px 14px;border:2px solid var(--line);border-radius:999px;background:#fff;font:inherit;cursor:pointer}.chip.sel,.opt.sel{border-color:var(--brass);background:var(--panel-2);font-weight:700}.conf{margin-top:12px}';
 document.head.appendChild(style);
 
 // ق: القبلي — ٨ أسئلة، سؤالان لكل مهارة (مهارة = غرفة). ص: نفس المهارات بصياغة وأرقام مختلفة.
-const PRE = [
- { id:'P1', skill:0, type:'mcq', q:`المعادلة التي تمثل «ثلاثة أمثال عدد زائد ٥ يساوي ٢٠» هي:`, o:[`${M('٣س + ٥ = ٢٠')}`, `${M('٣(س + ٥) = ٢٠')}`, `${M('٣ + س + ٥ = ٢٠')}`, `${M('٣س − ٥ = ٢٠')}`], a:0,
-   sol:`ثلاثة أمثال العدد: ٣س، وزائد ٥ أي نجمع ٥ إليه، فتكون المعادلة ٣س + ٥ = ٢٠.` },
- { id:'P2', skill:0, type:'tf', q:`ثلاثة أعداد صحيحة متتالية مجموعها ٢٤، فأصغرها ٨.`, ok:false, fix:['7'],
-   sol:`نفرض الأعداد: س ، س + ١ ، س + ٢ ← ٣س + ٣ = ٢٤ ← س = ٧. الصواب: أصغرها ٧.` },
- { id:'P3', skill:1, type:'mcq', q:`حل المعادلة ${M('٣س − ٥ = ١٣')} هو:`, o:[`٤`, `٦`, `٨`, `٩`], a:1,
-   sol:`نضيف ٥ للطرفين: ٣س = ١٨، ثم نقسم على ٣: س = ٦.` },
- { id:'P4', skill:1, type:'tf', q:`حل المعادلة ${M('س ÷ ٢ + ٣ = ٩')} هو س = ٣.`, ok:false, fix:['12'],
-   sol:`نطرح ٣ من الطرفين: س ÷ ٢ = ٦، ثم نضرب في ٢: س = ١٢. الصواب: س = ١٢.` },
- { id:'P5', skill:2, type:'mcq', q:`حل المعادلة ${M('٥س − ٣ = ٢س + ١٢')} هو:`, o:[`٣`, `٤`, `٥`, `٦`], a:2,
-   sol:`نطرح ٢س من الطرفين: ٣س − ٣ = ١٢ ← ٣س = ١٥ ← س = ٥.` },
- { id:'P6', skill:2, type:'tf', q:`المعادلة ${M('٢(س + ٣) = ٢س + ٦')} ليس لها حل.`, ok:false, fix:['inf'],
-   sol:`بالتوزيع: ٢س + ٦ = ٢س + ٦، وهذه متطابقة صحيحة لكل قيمة، فلها عدد لا نهائي من الحلول.` },
- { id:'P7', skill:3, type:'mcq', q:`مجموعة حل المعادلة ${M('|س − ٢| = ٥')} هي:`, o:[`${M('{ ٧ ، −٣ }')}`, `${M('{ ٧ ، ٥ }')}`, `${M('{ ٣ ، ٧ }')}`, `${M('{ ٧ }')}`], a:0,
-   sol:`إما س − ٢ = ٥ فتكون س = ٧، أو س − ٢ = −٥ فتكون س = −٣.` },
- { id:'P8', skill:3, type:'tf', q:`حل المعادلة ${M('|س + ١| = ٤')} هو س = ٣ فقط.`, ok:false, fix:['3,-5', '-5,3'],
-   sol:`إما س + ١ = ٤ فتكون س = ٣، أو س + ١ = −٤ فتكون س = −٥. الحلان: ٣ و −٥.` }
-];
-const POST = [
- { id:'Q1', skill:0, type:'mcq', q:`المعادلة التي تمثل «نصف عدد ناقص ٤ يساوي ١٠» هي:`, o:[`${M('س ÷ ٢ − ٤ = ١٠')}`, `${M('(س − ٤) ÷ ٢ = ١٠')}`, `${M('٢س − ٤ = ١٠')}`, `${M('س ÷ ٢ + ٤ = ١٠')}`], a:0,
-   sol:`نصف العدد: س ÷ ٢، وناقص ٤ أي نطرح ٤ منه، فتكون المعادلة س ÷ ٢ − ٤ = ١٠.` },
- { id:'Q2', skill:0, type:'tf', q:`ثلاثة أعداد صحيحة زوجية متتالية مجموعها ٣٠، فأكبرها ١٢.`, ok:true, fix:[],
-   sol:`س + (س + ٢) + (س + ٤) = ٣٠ ← ٣س + ٦ = ٣٠ ← س = ٨، فالأعداد ٨ ، ١٠ ، ١٢. العبارة صحيحة.` },
- { id:'Q3', skill:1, type:'mcq', q:`حل المعادلة ${M('٤س + ٧ = ٣١')} هو:`, o:[`٥`, `٦`, `٧`, `٨`], a:1,
-   sol:`نطرح ٧: ٤س = ٢٤، ثم نقسم على ٤: س = ٦.` },
- { id:'Q4', skill:1, type:'tf', q:`حل المعادلة ${M('٢(س − ٣) = ١٠')} هو س = ٨.`, ok:true, fix:[],
-   sol:`نقسم على ٢: س − ٣ = ٥ ← س = ٨. العبارة صحيحة.` },
- { id:'Q5', skill:2, type:'mcq', q:`حل المعادلة ${M('٦س + ٤ = ٤س + ١٨')} هو:`, o:[`٥`, `٦`, `٧`, `٩`], a:2,
-   sol:`نطرح ٤س: ٢س + ٤ = ١٨ ← ٢س = ١٤ ← س = ٧.` },
- { id:'Q6', skill:2, type:'tf', q:`المعادلة ${M('٣س + ٢ = ٣س + ٧')} ليس لها حل.`, ok:true, fix:[],
-   sol:`بطرح ٣س من الطرفين نحصل على ٢ = ٧ وهذا مستحيل، فلا يوجد حل. العبارة صحيحة.` },
- { id:'Q7', skill:3, type:'mcq', q:`مجموعة حل المعادلة ${M('|س + ٣| = ٦')} هي:`, o:[`${M('{ ٣ ، ٩ }')}`, `${M('{ −٩ ، −٣ }')}`, `${M('{ ٣ ، −٩ }')}`, `${M('{ ٣ }')}`], a:2,
-   sol:`إما س + ٣ = ٦ فتكون س = ٣، أو س + ٣ = −٦ فتكون س = −٩.` },
- { id:'Q8', skill:3, type:'tf', q:`للمعادلة ${M('|س − ٤| = ٢')} حلان هما ٦ و٢.`, ok:true, fix:[],
-   sol:`إما س − ٤ = ٢ فتكون س = ٦، أو س − ٤ = −٢ فتكون س = ٢. العبارة صحيحة.` }
-];
-
 const CHAPTER = 'الفصل الأول';
 const SKIP_DEFAULT = [];
 function sendJSON(payload){
@@ -531,126 +499,6 @@ function logRoom(item, i, correct, isExit){
     answer: LETTERS[i], correct, confidence:''
   });
 }
-function normAns(s){
-  s = EN(String(s)).replace(/[−–]/g,'-');
-  s = s.replace(/(\d+(?:\.\d+)?)\s*-(?!\s*\d)/g,'-$1');
-  if(/لا يوجد|ليس لها حل|لا حل/.test(s)) return 'none';
-  if(/لا نهائ|جميع الأعداد|كل الأعداد|متطابقة/.test(s)) return 'inf';
-  return (s.match(/-?\d+(\.\d+)?/g) || []).join(',');
-}
-function startAssess(stage){
-  S.stage = stage; S.idx = 0; S.pend = {}; S.ans = [];
-  save(); render(); window.scrollTo(0,0);
-}
-function renderAssess(){
-  S.ans = S.ans || []; S.pend = S.pend || {}; S.skip = S.skip || [];
-  const items = S.stage === 'pre' ? PRE : POST;
-  const it = items[S.idx];
-  const pend = S.pend || {};
-  const title = S.stage === 'pre' ? 'التشخيص القبلي' : 'التشخيص البعدي';
-  const sub = S.stage === 'pre'
-    ? 'قبل ما تدخلين الغرف. النتيجة توضح لك ولمعلمتك نقاط قوتك وضعفك، ولا تدخل في الدرجات.'
-    : 'بعد ما خرجتِ من الغرف. نفس المهارات بأرقام وصياغة مختلفة، عشان تشوفين فرق مستواك.';
-  const choiceHtml = it.type === 'mcq'
-    ? `<div class="opts">${it.o.map((o,i)=>`<button class="opt ${pend.choice===i?'sel':''}" data-c="${i}"><span class="k">${LETTERS[i]}</span><span>${o}</span></button>`).join('')}</div>`
-    : `<div class="opts"><button class="opt ${pend.choice==='T'?'sel':''}" data-c="T"><span class="k">صح</span></button><button class="opt ${pend.choice==='F'?'sel':''}" data-c="F"><span class="k">خطأ</span></button></div>`;
-  const fixHtml = it.type === 'tf' && pend.choice === 'F'
-    ? `<div class="field"><label for="fix">اكتبي الصواب (الحل أو العبارة الصحيحة)</label><input type="text" id="fix" value="${esc(pend.fix||'')}"></div>` : '';
-  app.innerHTML = `
-  ${mapHtml()}
-  <header class="roomhead">
-    <span class="tag">${title} · ${AR(items.indexOf(it)+1)} من ${AR(items.length)}</span>
-    <h2>${S.stage === 'pre' ? 'قبل الغرف' : 'بعد الغرف'}</h2>
-    <p class="muted">${sub}</p>
-  </header>
-  <section class="card" id="qc">
-    <div class="qtext">${it.q}</div>
-    ${choiceHtml}
-    ${fixHtml}
-    <div class="conf"><span class="muted">درجة ثقتك:</span>
-      ${[['sure','متأكدة'],['maybe','متردّدة'],['no','ما أعرف']].map(([k,l])=>`<button class="chip ${pend.conf===k?'sel':''}" data-f="${k}">${l}</button>`).join('')}
-    </div>
-    <div class="row" style="margin-top:14px"><button class="btn" id="ok">تأكيد الإجابة</button></div>
-    <p class="err" id="ae" hidden>اختاري الإجابة ودرجة الثقة أولًا.</p>
-  </section>
-  <div class="foot"><span class="muted">${esc(S.name)} · ${esc(S.cls)}</span></div>`;
-
-  const keep = () => { const f = document.getElementById('fix'); if(f) S.pend.fix = f.value; };
-  app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { keep(); S.pend.choice = b.dataset.c; save(); renderAssess(); });
-  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { keep(); S.pend.conf = b.dataset.f; save(); renderAssess(); });
-  document.getElementById('ok').onclick = () => {
-    keep();
-    const p = S.pend;
-    if(p.choice == null || !p.conf || (it.type==='tf' && p.choice==='F' && !String(p.fix||'').trim())){
-      document.getElementById('ae').hidden = false; return;
-    }
-    let correct, value;
-    if(it.type === 'mcq'){
-      correct = Number(p.choice) === it.a; value = it.o[p.choice];
-    } else if(p.choice === 'T'){
-      correct = it.ok === true; value = 'صح';
-    } else {
-      correct = it.ok === false && it.fix.includes(normAns(p.fix)); value = 'خطأ: ' + p.fix;
-    }
-    S.ans.push({ id: it.id, skill: it.skill, correct, conf: p.conf });
-    logEvt({ phase: S.stage === 'pre' ? 'قبلي' : 'بعدي', room: CHAPTER + ' · تشخيص', skill: SKILL_NAMES[it.skill], qid: it.id, answer: value, correct, confidence: p.conf });
-    S.pend = {};
-    S.idx++;
-    if(S.idx >= items.length) return finishAssess();
-    save(); renderAssess(); window.scrollTo(0,0);
-  };
-}
-function levelOf(k, ans){
-  const xs = ans.filter(a => a.skill === k);
-  if(xs.length && xs.every(a => a.correct && a.conf === 'sure')) return 2;
-  if(xs.some(a => !a.correct)) return 0;
-  return 1;
-}
-function finishAssess(){
-  if(S.stage === 'pre'){
-    S.levels = [0,1,2,3].map(k => levelOf(k, S.ans));
-    S.skip = S.levels.map((l,k) => l === 2 ? k : -1).filter(k => k >= 0);
-    S.stage = 'results';
-  } else {
-    S.postLevels = [0,1,2,3].map(k => levelOf(k, S.ans));
-    S.stage = 'compare';
-  }
-  save(); render(); window.scrollTo(0,0);
-}
-function renderResults(){
-  const LV = ['ضعف: هذه المهارة تحتاج مراجعة قبل الغرفة','تحتاجين تثبيت الفهم في هذه المهارة','قوة: هذه الغرفة متجاوزة لك'];
-  app.innerHTML = `
-  ${mapHtml()}
-  <header class="roomhead"><span class="tag">نتيجة التشخيص القبلي</span><h2>نقاط قوتك وضعفك</h2>
-  <p class="muted">الغرف اللي في قوتك تتخطينها، وتدخلين الباقي مباشرة.</p></header>
-  <section class="card">
-    ${[0,1,2,3].map(k => `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid #e5e7eb"><b>${ROOMS[k].name}</b><span>${LV[S.levels[k]]}</span></div>`).join('')}
-  </section>
-  <div class="row" style="margin-top:14px"><button class="btn" id="go">ادخلي الغرف</button></div>`;
-  document.getElementById('go').onclick = () => {
-    S.stage = 'q'; S.room = 0; S.start = Date.now(); S.mistakes = 0;
-    while(S.room < ROOMS.length && S.skip.includes(S.room)) S.room++;
-    S.q = 0; S.got = []; S.tried = [];
-    save(); render(); window.scrollTo(0,0);
-  };
-}
-function renderCompare(){
-  const word = ['ضعف','تثبيت','قوة'];
-  app.innerHTML = `
-  ${mapHtml()}
-  <header class="roomhead"><span class="tag">مقارنة القبلي والبعدي</span><h2>تطورك</h2>
-  <p class="muted">هذا فرق مستواك في كل مهارة بين بداية الغرف ونهايتها.</p></header>
-  <section class="card">
-    ${[0,1,2,3].map(k => {
-      const a = S.levels[k], b = S.postLevels[k], d = b - a;
-      const msg = d > 0 ? 'تحسّنتِ' : d === 0 ? 'ثبت مستواك' : 'تحتاجين مراجعة هذه المهارة';
-      return `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid #e5e7eb"><b>${ROOMS[k].name}</b><span>${word[a]} ← ${word[b]} · ${msg}</span></div>`;
-    }).join('')}
-  </section>
-  <div class="row" style="margin-top:14px"><button class="btn" id="fin">شهادتك</button></div>`;
-  document.getElementById('fin').onclick = () => { S.stage = 'done'; S.end = Date.now(); save(); render(); window.scrollTo(0,0); };
-}
-
 function renderDone(){
   const mins = Math.max(1, Math.round((S.end - S.start)/60000));
   const d = new Date(S.end);
